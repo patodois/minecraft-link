@@ -73,6 +73,9 @@ class GuestSessionTest {
             assertTrue(s.describe().endsWith(", foreign 0, unknown_entity 0, spawn_ignored 0"), s.describe());
             s.link.unknownEntity = 3;
             s.link.spawnIgnored = 2;
+            // the link thread copies the counters for /link status (the game thread does not read link-java's fields)
+            long shown = System.currentTimeMillis() + 2000;
+            while (System.currentTimeMillis() < shown && !s.describe().endsWith(", unknown_entity 3, spawn_ignored 2")) Thread.sleep(10);
             assertTrue(s.describe().endsWith(", unknown_entity 3, spawn_ignored 2"), s.describe());
             long until = System.currentTimeMillis() + 2000;
             while (System.currentTimeMillis() < until && count(seen, LinkEvent.Focus.class) == 0) {

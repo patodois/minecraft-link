@@ -166,6 +166,7 @@ final class Session {
                 }
                 try {
                     tick();
+                    refreshStatus();
                 } catch (RuntimeException e) {
                     LinkManager.LOG.warn("link tick failed", e);
                 }
@@ -388,17 +389,33 @@ final class Session {
         }
     }
 
-    /** Guest with a token: the control port the endpoint file names right now, or -1 with the reason in {@code endpointProblem}. */
-    private volatile String endpointProblem = "";
+    // ---- link thread -> /link status: what describe() shows, read on the link thread so the game thread does no file I/O and
+    // never reads link-java's plain counters while the link thread writes them.
 
-    private int guestPortFromEndpoint() {
-        try {
-            int p = Endpoint.read(endpointFile).controlPort();
-            endpointProblem = "";
-            return p;
-        } catch (IOException | RuntimeException e) {
-            endpointProblem = String.valueOf(e.getMessage()); // link-java's messages never quote the file; none holds the token
-            return -1;
+    /** Guest with a token: the control port the endpoint file named at the last look, or -1 with the reason in {@code endpointProblem}. */
+    private volatile int endpointPort = -1;
+    private volatile String endpointProblem = "";
+    /** link-java's counters as of the last refresh: datagrams in, out, malformed, stale, foreign, unknown_entity, spawn_ignored. */
+    private volatile long[] linkCounters = new long[7];
+    private long nextStatusNs;
+    /** How often the link thread refreshes what {@code /link status} shows. */
+    static final long STATUS_REFRESH_MS = 250;
+
+    /** Link thread. */
+    private void refreshStatus() {
+        long now = System.nanoTime();
+        if (now - nextStatusNs < 0) return;
+        nextStatusNs = now + STATUS_REFRESH_MS * 1_000_000L;
+        linkCounters = new long[] {link.datagramsReceived, link.datagramsSent, link.malformed, link.stale, link.foreign, link.unknownEntity,
+                link.spawnIgnored};
+        if (tokenAuth && role == Role.GUEST) {
+            try {
+                endpointPort = Endpoint.read(endpointFile).controlPort();
+                endpointProblem = "";
+            } catch (IOException | RuntimeException e) {
+                endpointPort = -1;
+                endpointProblem = String.valueOf(e.getMessage()); // link-java's messages never quote the file; none holds the token
+            }
         }
     }
 
@@ -449,12 +466,13 @@ final class Session {
         return b.toString();
     }
 
+    /** The {@code /link status} line. Reads only fields the link thread keeps up to date (no file, no call into the link). */
     String describe() {
         StringBuilder b = new StringBuilder();
         b.append(role.wire).append(" on 127.0.0.1:");
         int shownPort = controlPort;
         if (tokenAuth && role == Role.GUEST) {
-            int fromFile = guestPortFromEndpoint();
+            int fromFile = endpointPort;
             if (fromFile > 0) shownPort = fromFile;
         }
         b.append(shownPort);
@@ -479,9 +497,10 @@ final class Session {
         if (unauthorized.get() > 0) b.append("; ").append(unauthorized.get()).append(" refused as unauthorized");
         long held = messages.suppressed();
         if (held > 0) b.append("; ").append(held).append(" notices not shown (too many)");
-        b.append("; datagrams in/out ").append(link.datagramsReceived).append("/").append(link.datagramsSent)
-                .append(", malformed ").append(link.malformed).append(", stale ").append(link.stale).append(", foreign ").append(link.foreign)
-                .append(", unknown_entity ").append(link.unknownEntity).append(", spawn_ignored ").append(link.spawnIgnored);
+        long[] c = linkCounters;
+        b.append("; datagrams in/out ").append(c[0]).append("/").append(c[1])
+                .append(", malformed ").append(c[2]).append(", stale ").append(c[3]).append(", foreign ").append(c[4])
+                .append(", unknown_entity ").append(c[5]).append(", spawn_ignored ").append(c[6]);
         return b.toString();
     }
 }
