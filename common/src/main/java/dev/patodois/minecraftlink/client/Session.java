@@ -4,6 +4,7 @@ import dev.patodois.minecraftlink.CollisionCap;
 import dev.patodois.minecraftlink.FrameSource;
 import dev.patodois.minecraftlink.LinkSettings;
 import dev.patodois.minecraftlink.Mapping;
+import dev.patodois.minecraftlink.Notices;
 import dev.patodois.minecraftlink.PoseTrack;
 import dev.patodois.minecraftlink.TokenAuth;
 import dev.patodois.rewritelink.Control;
@@ -86,7 +87,8 @@ final class Session {
     // ---- link thread -> game thread
     final Map<Long, Remote> remotes = new ConcurrentHashMap<>();
     final ConcurrentLinkedQueue<Remote> discarded = new ConcurrentLinkedQueue<>();
-    final ConcurrentLinkedQueue<String> messages = new ConcurrentLinkedQueue<>();
+    /** Lines for the chat and the log, limited per kind and cleaned (most are caused by the peer or by whoever opens the port). */
+    final Notices messages = new Notices();
     /** The guest's frames, from the announcements to the finished image (see {@link FrameSource}); the frame worker steps it. */
     final FrameSource frames = new FrameSource();
     volatile LinkEvent.PeerInfo peer;
@@ -173,7 +175,7 @@ final class Session {
             lastTrimRadius = r.radius;
             if (!trimming) {
                 trimming = true;
-                messages.add("collision snapshot too big: " + r.offered + " triangles, the contract allows " + CollisionCap.MAX_TRIANGLES
+                messages.add("collision", "collision snapshot too big: " + r.offered + " triangles, the contract allows " + CollisionCap.MAX_TRIANGLES
                         + " (revision 5). Sending the " + CollisionCap.MAX_TRIANGLES + " nearest to you and dropping " + r.dropped
                         + "; it is complete within " + String.format(java.util.Locale.ROOT, "%.1f", r.radius) + " m of you, nothing is claimed beyond. "
                         + "A smaller collision_radius (now " + settings.collisionRadius + ") avoids this.");
@@ -209,6 +211,7 @@ final class Session {
     // ------------------------------------------------------------------ link thread
 
     private void tick() {
+        messages.flush();
         if (closed || !link.isConnected()) return;
         try {
             if (spawnPending) {
@@ -237,7 +240,7 @@ final class Session {
                     String why = String.valueOf(e.getMessage());
                     if (!why.equals(lastRefusal)) {
                         lastRefusal = why;
-                        messages.add("collision snapshot not sent: " + why);
+                        messages.add("collision", "collision snapshot not sent: " + why);
                     }
                 }
             }
@@ -257,7 +260,7 @@ final class Session {
             focus = Role.HOST; // the host has the focus when a session starts
             sessionsSeen.incrementAndGet();
             if (role == Role.GUEST) spawnPending = true;
-            messages.add("connected to " + c.peer().game() + " (" + c.peer().role().wire + ", protocol v" + c.peer().protocol() + ")");
+            messages.add("connected", "connected to " + Notices.peerText(c.peer().game()) + " (" + c.peer().role().wire + ", protocol v" + c.peer().protocol() + ")");
         } else if (e instanceof LinkEvent.Lost l) {
             peer = null;
             focus = Role.HOST;
@@ -268,19 +271,19 @@ final class Session {
             cameraOut.set(null);
             poseOut.set(null);
             focusOut.set(null);
-            messages.add("link lost: " + l.reason());
+            messages.add("lost", "link lost: " + Notices.peerText(l.reason()));
         } else if (e instanceof LinkEvent.HandshakeFailed h) {
             if (TokenAuth.isUnauthorized(h.reason())) {
                 noticeUnauthorized();
             } else {
-                messages.add("handshake failed: " + h.reason());
+                messages.add("handshake failed", "handshake failed: " + Notices.peerText(h.reason()));
             }
         } else if (e instanceof LinkEvent.Spawn s) {
             Control.Spawn sp = s.spawn();
             if (role == Role.HOST) {
-                Remote old = remotes.put(sp.entity(), new Remote(sp.entity(), sp.provider(), sp.asset(), sp.name()));
+                Remote old = remotes.put(sp.entity(), new Remote(sp.entity(), sp.provider(), sp.asset(), sp.name() == null ? null : Notices.peerText(sp.name())));
                 if (old != null) discarded.add(old);
-                messages.add("guest spawned entity " + sp.entity() + " (" + sp.provider() + " " + sp.asset() + ")");
+                messages.add("spawn", "guest spawned entity " + sp.entity() + " (" + Notices.peerText(sp.provider()) + " " + Notices.peerText(sp.asset()) + ")");
             }
         } else if (e instanceof LinkEvent.Despawn d) {
             Remote r = remotes.remove(d.entity());
@@ -297,14 +300,14 @@ final class Session {
             camerasReceived.incrementAndGet();
         } else if (e instanceof LinkEvent.Focus f) {
             if (f.requested()) {
-                messages.add("the guest asks for the input focus (/link focus guest to give it)");
+                messages.add("focus request", "the guest asks for the input focus (/link focus guest to give it)");
             } else {
                 focus = f.focus();
-                messages.add("input focus is now with the " + f.focus().wire);
+                messages.add("focus", "input focus is now with the " + f.focus().wire);
             }
         } else if (e instanceof LinkEvent.FrameChannel fc) {
             frames.channel(fc.channel().path());
-            messages.add("peer announced a pixel file: " + fc.channel().path() + " " + fc.channel().width() + "x"
+            messages.add("frame channel", "peer announced a pixel file: " + Notices.peerText(fc.channel().path()) + " " + fc.channel().width() + "x"
                     + fc.channel().height());
         } else if (e instanceof LinkEvent.Frame f) {
             framesReceived.incrementAndGet();
@@ -319,11 +322,11 @@ final class Session {
         if (lastUnauthorizedNoticeMs != 0 && now - lastUnauthorizedNoticeMs < UNAUTHORIZED_NOTICE_MS) return;
         lastUnauthorizedNoticeMs = now;
         if (role == Role.HOST) {
-            messages.add("refused a guest as unauthorized: it sent no token or a wrong one");
+            messages.add("unauthorized", "refused a guest as unauthorized: it sent no token or a wrong one");
         } else if (tokenAuth) {
-            messages.add("the host refused this guest as unauthorized: it did not accept the token in the endpoint file; the file is read again before each try");
+            messages.add("unauthorized", "the host refused this guest as unauthorized: it did not accept the token in the endpoint file; the file is read again before each try");
         } else {
-            messages.add("the host refused this guest as unauthorized: it wants a token. Set token_auth to true (and endpoint_file to the host's file) in config/minecraft-link.json");
+            messages.add("unauthorized", "the host refused this guest as unauthorized: it wants a token. Set token_auth to true (and endpoint_file to the host's file) in config/minecraft-link.json");
         }
     }
 
@@ -388,7 +391,7 @@ final class Session {
             b.append(role == Role.HOST ? ", waiting for a guest" : ", looking for a host");
             if (tokenAuth && role == Role.GUEST && !endpointProblem.isEmpty()) b.append(" (endpoint file: ").append(endpointProblem).append(")");
         } else {
-            b.append(", connected to ").append(p.game()).append(" (session ").append(Integer.toHexString(p.session())).append(")");
+            b.append(", connected to ").append(Notices.peerText(p.game())).append(" (session ").append(Integer.toHexString(p.session())).append(")");
             b.append(", input focus with the ").append(focus.wire);
         }
         if (role == Role.HOST) {
@@ -401,6 +404,8 @@ final class Session {
             b.append("; sent ").append(posesSent.get()).append(" poses; received ").append(camerasReceived.get()).append(" cameras");
         }
         if (unauthorized.get() > 0) b.append("; ").append(unauthorized.get()).append(" refused as unauthorized");
+        long held = messages.suppressed();
+        if (held > 0) b.append("; ").append(held).append(" notices not shown (too many)");
         b.append("; datagrams in/out ").append(link.datagramsReceived).append("/").append(link.datagramsSent)
                 .append(", malformed ").append(link.malformed).append(", stale ").append(link.stale).append(", foreign ").append(link.foreign)
                 .append(", unknown_entity ").append(link.unknownEntity).append(", spawn_ignored ").append(link.spawnIgnored);

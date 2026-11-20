@@ -13,6 +13,8 @@ import org.slf4j.LoggerFactory;
 public final class LinkManager {
     static final Logger LOG = LoggerFactory.getLogger("minecraft-link");
     public static final LinkManager INSTANCE = new LinkManager();
+    /** The most link notices written to the chat and the log in one client tick. */
+    static final int MESSAGES_PER_TICK = 4;
 
     LinkSettings settings = new LinkSettings();
     private volatile Session session;
@@ -125,7 +127,9 @@ public final class LinkManager {
             finish(s, false);
             return;
         }
-        for (String m; (m = s.messages.poll()) != null; ) {
+        // A few lines per tick: the queue is bounded and limited per kind (Notices), and the rest waits for the next tick.
+        String m;
+        for (int i = 0; i < MESSAGES_PER_TICK && (m = s.messages.poll()) != null; i++) {
             LOG.info("{}", m);
             mc.player.sendSystemMessage(Component.literal("[link] " + m));
         }

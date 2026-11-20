@@ -331,6 +331,10 @@ is shown, not roll. While a guest's frames are on screen the placeholder is hidd
 - Closing (`/link stop`, leaving the world, quitting) runs on a helper thread: despawn, `bye`, half-close, drain 200 ms, close.
   Only at game exit does the shutdown hook wait (at most 2 s) so the bye gets out.
 - Only `127.0.0.1` is used, and the peer's datagrams are accepted from its announced address and session only.
+- The `[link]` lines in the chat and the log are mostly caused by the peer, or by any local program that opens the port (a broken
+  handshake needs no token), so they are limited: per kind of line a burst of 3, then one every 5 s, at most 64 waiting and 4 written
+  per tick. What is held back is reported as one `N more "<kind>" notices were not shown` line and counted in `/link status`. Text from the
+  peer (game name, provider, asset, entity name, paths, reasons) loses control characters and `§` formatting codes and is cut to 120 characters.
 - The pixel file path comes from the peer: it must be absolute, a regular file, and pass the contract's size checks before it is mapped (read-only).
 - **Input focus**: while the other side holds the focus, `LocalPlayer.input` is replaced by an empty `ClientInput` (no keys pressed) and put back when the
   focus returns or the session ends. Movement keys, jump and sneak are handed over; mouse look, chat and the inventory stay with Minecraft.
