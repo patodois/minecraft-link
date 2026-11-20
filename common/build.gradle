@@ -51,3 +51,21 @@ test {
 	useJUnitPlatform()
 	maxHeapSize = '768m'
 }
+
+// The loaders' launch profiles start the game with -Djava.net.preferIPv6Addresses=system, under which
+// InetAddress.getLoopbackAddress() is ::1. The protocol is 127.0.0.1 only (CONTRACT 2): run the session tests again under that
+// setting, so a link-java that bound or connected ::1 there would fail here.
+def loopbackUnderIpv6System = tasks.register('testLoopbackIpv6System', Test) {
+	description = 'Runs the session tests with java.net.preferIPv6Addresses=system, as the loaders launch the game.'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform()
+	maxHeapSize = '768m'
+	systemProperty 'java.net.preferIPv6Addresses', 'system'
+	filter {
+		includeTestsMatching 'dev.patodois.minecraftlink.client.GuestSessionTest'
+		includeTestsMatching 'dev.patodois.minecraftlink.client.TokenSessionTest'
+	}
+}
+tasks.named('check') { dependsOn loopbackUnderIpv6System }
