@@ -35,10 +35,10 @@ public final class LinkSettings {
     public int collisionRadius = 16;
     /** Host: least time between collision rescans. */
     public int collisionIntervalMs = 500;
-    /** Host: rescan at once when the player has moved this far (blocks) from the last snapshot's centre. */
+    /** Host: rescan at once when the player has moved this far (blocks) from the last snapshot's centre; 0.1 to 64. */
     public double collisionMoveBlocks = 1.0;
-    /** Guest: entity id and description announced in {@code spawn}. */
-    public int guestEntity = 1;
+    /** Guest: entity id (a u32 on the wire, 0 to 4294967295) and description announced in {@code spawn}. */
+    public long guestEntity = 1;
     public String guestProvider = "Minecraft";
     public String guestAsset = "minecraft:player";
     public int heartbeatMs = 250;
@@ -80,12 +80,15 @@ public final class LinkSettings {
             JsonArray a = o.getAsJsonArray("offset");
             if (a.size() != 3) throw new JsonParseException("offset needs 3 numbers");
             s.offset = new double[] {a.get(0).getAsDouble(), a.get(1).getAsDouble(), a.get(2).getAsDouble()};
+            // Gson reads NaN and Infinity; the offset goes into every camera, pose and collision vertex, which must be finite (CONTRACT 9.3-9.5).
+            for (double d : s.offset) if (!Double.isFinite(d)) throw new JsonParseException("offset needs 3 finite numbers");
         }
         s.interpDelayMs = intIn(o, "interp_delay_ms", s.interpDelayMs, 0, 1000);
         s.collisionRadius = intIn(o, "collision_radius", s.collisionRadius, 1, 64);
         s.collisionIntervalMs = intIn(o, "collision_interval_ms", s.collisionIntervalMs, 50, 60000);
         s.collisionMoveBlocks = num(o, "collision_move_blocks", s.collisionMoveBlocks);
-        s.guestEntity = intIn(o, "guest_entity", s.guestEntity, 0, Integer.MAX_VALUE);
+        if (!(s.collisionMoveBlocks >= 0.1 && s.collisionMoveBlocks <= 64)) throw new JsonParseException("collision_move_blocks must be 0.1..64");
+        s.guestEntity = longIn(o, "guest_entity", s.guestEntity, 0, 0xFFFF_FFFFL);
         s.guestProvider = str(o, "guest_provider", s.guestProvider);
         s.guestAsset = str(o, "guest_asset", s.guestAsset);
         // CONTRACT 8: a hello carries 10 to 10000; a configuration outside it sends the nearest value inside it.
@@ -168,6 +171,14 @@ public final class LinkSettings {
     private static double num(JsonObject o, String k, double d) {
         JsonElement e = o.get(k);
         return e == null || e.isJsonNull() ? d : e.getAsDouble();
+    }
+
+    private static long longIn(JsonObject o, String k, long d, long lo, long hi) {
+        JsonElement e = o.get(k);
+        if (e == null || e.isJsonNull()) return d;
+        long v = e.getAsLong();
+        if (v < lo || v > hi) throw new JsonParseException(k + " must be " + lo + ".." + hi);
+        return v;
     }
 
     private static int intIn(JsonObject o, String k, int d, int lo, int hi) {

@@ -191,12 +191,12 @@ defaults: `/link host` and `/link guest` refuse to start and say in the chat whi
   "flip_x": false,             // mirror the world along X / Z when the other game's axes differ
   "flip_z": false,
   "scale": 1.0,                // link metres per block
-  "offset": [0, 0, 0],         // link position of the Minecraft origin (after flip and scale)
+  "offset": [0, 0, 0],         // link position of the Minecraft origin (after flip and scale); finite numbers
   "interp_delay_ms": 40,       // host: guest entities are shown this far in the past, to interpolate
   "collision_radius": 16,      // host: blocks around the player in the collision snapshot (1 to 64; over 925,696 triangles the farthest are cut)
   "collision_interval_ms": 500,// host: least time between rescans (how block changes are noticed)
-  "collision_move_blocks": 1.0,// host: rescan at once after the player moved this far
-  "guest_entity": 1,           // guest: entity id, and what `spawn` announces
+  "collision_move_blocks": 1.0,// host: rescan at once after the player moved this far (0.1 to 64)
+  "guest_entity": 1,           // guest: entity id (0 to 4294967295), and what `spawn` announces
   "guest_provider": "Minecraft",
   "guest_asset": "minecraft:player",
   "heartbeat_ms": 250,

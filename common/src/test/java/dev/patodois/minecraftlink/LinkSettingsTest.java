@@ -48,6 +48,23 @@ class LinkSettingsTest {
         assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"offset\":[1,2]}"));
     }
 
+    /** CONTRACT 9.3, 9.4: a sender writes finite numbers. The offset goes into every camera, pose and collision vertex. */
+    @Test
+    void rejectsNumbersThatAreNotFiniteOrOutOfRange() {
+        assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"offset\":[NaN,0,0]}"));
+        assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"offset\":[0,Infinity,0]}"));
+        assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"offset\":[0,0,-Infinity]}"));
+        assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"collision_move_blocks\":-1}"));
+        assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"collision_move_blocks\":NaN}"));
+        assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"collision_move_blocks\":0}"));
+        assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"collision_move_blocks\":65}"));
+        assertEquals(0.5, LinkSettings.parse("{\"collision_move_blocks\":0.5}").collisionMoveBlocks);
+        // an entity id is a u32 on the wire (CONTRACT 8 spawn)
+        assertEquals(4294967295L, LinkSettings.parse("{\"guest_entity\":4294967295}").guestEntity);
+        assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"guest_entity\":4294967296}"));
+        assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"guest_entity\":-1}"));
+    }
+
     @Test
     void tokenSettingsAreOffByDefaultAndRoundTrip() {
         LinkSettings d = new LinkSettings();
