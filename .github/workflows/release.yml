@@ -94,17 +94,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<'NOTES'
-          Minecraft Link for Minecraft 26.3: Fabric (the same jar runs on Quilt), NeoForge and Forge.
+          Rewrite Link for Minecraft 26.3: Fabric (the same jar runs on Quilt), NeoForge and Forge.
           Fabric and Quilt also need Fabric API for 26.3; NeoForge and Forge need nothing else.
           Use the jars as they are. Check a download against `SHA256SUMS`. The jars carry link-java inside; there
           is no Mojang or loader code in them.
           NOTES
           flags=()
           case "${GITHUB_REF_NAME#"mc-$MC_VERSION-v"}" in *-*) flags+=(--prerelease) ;; esac
+          # A release is built once. Running this again on an existing release would replace its jars and SHA256SUMS with a new
+          # build, and the SHA256SUMS.sig made for the first one (README "Download") would no longer verify: refuse instead.
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --title "Minecraft Link for Minecraft $MC_VERSION, ${GITHUB_REF_NAME#"mc-$MC_VERSION-"}" \
-              --notes-file notes.md --generate-notes "${flags[@]}"
+            echo "::error::the release $GITHUB_REF_NAME exists already; its assets are not replaced. Delete it first to publish a new build."
+            exit 1
           fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Rewrite Link for Minecraft $MC_VERSION, ${GITHUB_REF_NAME#"mc-$MC_VERSION-"}" \
+            --notes-file notes.md --generate-notes "${flags[@]}"
