@@ -112,6 +112,9 @@ final class Session {
     private volatile boolean trimming;
     /** Snapshots that link-java refused although the link was up; the reason of the latest one. */
     final AtomicLong collisionsRefused = new AtomicLong();
+    /** Snapshots that left out blocks of chunks the client had not loaded, and the radius the latest of them announced. */
+    final AtomicLong collisionsPartial = new AtomicLong();
+    volatile float lastPartialRadius;
     volatile String lastRefusal = "";
     final AtomicLong posesSent = new AtomicLong();
     final AtomicLong posesReceived = new AtomicLong();
@@ -184,6 +187,12 @@ final class Session {
             trimming = false;
         }
         collisionOut.set(c);
+    }
+
+    /** The collision worker built a snapshot with unloaded chunks inside the radius; it announces {@code radius} (link metres). */
+    void notePartialCollision(float radius) {
+        collisionsPartial.incrementAndGet();
+        lastPartialRadius = radius;
     }
 
     void offerPose(Wire.Pose p) {
@@ -370,6 +379,11 @@ final class Session {
                     .append(lastTrimOffered - lastTrimDropped).append(" (").append(lastTrimDropped).append(" dropped, complete within ")
                     .append(String.format(java.util.Locale.ROOT, "%.1f", lastTrimRadius)).append(" m)");
             if (trimming) b.append(", cutting now; lower collision_radius, now ").append(settings.collisionRadius);
+        }
+        long partial = collisionsPartial.get();
+        if (partial > 0) {
+            b.append(", ").append(partial).append(" partial (chunks not loaded), latest complete within ")
+                    .append(String.format(java.util.Locale.ROOT, "%.1f", lastPartialRadius)).append(" m");
         }
         long r = collisionsRefused.get();
         if (r > 0) b.append(", ").append(r).append(" refused by link-java: ").append(lastRefusal);

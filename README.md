@@ -291,6 +291,9 @@ triangles, counter-clockwise from outside, chunked by the link library (226 tria
 
 - The scan reads the world on the game thread in slices (a one-millisecond budget per tick, one
   horizontal layer at a time); the triangles are built, mapped and hashed on a helper thread.
+- Blocks in chunks the client has not loaded (render distance smaller than `collision_radius`, or right after a teleport) are not known:
+  they are left out and the snapshot's `radius` shrinks to just short of the nearest of them, so the guest is told how far the snapshot is
+  complete instead of taking those chunks for air. `/link status` counts such snapshots (`N partial (chunks not loaded), latest complete within R m`).
 - A face is left out when a full block sits behind it, and where two boxes of one block touch (the inside
   of a stair), so solid ground costs only its top. A flat desert world gave about 7,000 triangles for r = 16 (its rim included).
 - **Size limit (contract revision 5).** A snapshot has at most 4096 chunks, that is 925,696 triangles (32 MiB on the wire), and link-java throws a

@@ -188,6 +188,34 @@ class CollisionBuilderTest {
         assertEquals(0, far.triangles().size());
     }
 
+    /**
+     * A block the world cannot tell (its chunk is not loaded) is neither solid nor empty: it is left out, and the radius the
+     * snapshot announces shrinks to the distance of the nearest such block (CONTRACT 9.5: complete within radius), the way the size
+     * cap does for dropped triangles. The guest is never told that an unloaded chunk is air.
+     */
+    @Test
+    void anUnknownBlockShrinksTheAnnouncedRadius() {
+        Map3 world = new Map3().put(0, -1, 0, FULL).put(3, 0, 0, CollisionBuilder.UNKNOWN).put(-2, -1, 0, FULL);
+        CollisionBuilder b = CollisionBuilder.around(0.5, 0.5, 0.5, 16);
+        for (int layer = 0; layer < b.layers(); layer++) b.scanLayer(world, layer);
+        // the cell of block (3, 0, 0) starts 2.5 m from the centre along x
+        assertTrue(b.coveredRadius() < 2.5 && b.coveredRadius() > 2.49, "covered " + b.coveredRadius());
+        assertTrue(b.partial());
+        assertEquals(2 * 6 * 2, b.triangles().size(), "the two known blocks are there, the unknown one is not");
+
+        CollisionBuilder whole = CollisionBuilder.around(0.5, 0.5, 0.5, 16);
+        for (int layer = 0; layer < whole.layers(); layer++) whole.scanLayer(new Map3().put(0, -1, 0, FULL), layer);
+        assertEquals(16.0, whole.coveredRadius());
+        assertTrue(!whole.partial());
+
+        // the player's own block unknown (right after a teleport): nothing is claimed
+        CollisionBuilder none = CollisionBuilder.around(0.5, 0.5, 0.5, 16);
+        CollisionBuilder.Shapes dark = (x, y, z) -> CollisionBuilder.UNKNOWN;
+        for (int layer = 0; layer < none.layers(); layer++) none.scanLayer(dark, layer);
+        assertEquals(0.0, none.coveredRadius());
+        assertEquals(0, none.triangles().size());
+    }
+
     private static double sq(double v) {
         return v * v;
     }

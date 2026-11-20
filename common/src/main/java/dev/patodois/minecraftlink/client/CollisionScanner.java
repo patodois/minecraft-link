@@ -45,6 +45,9 @@ final class CollisionScanner implements CollisionBuilder.Shapes {
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
     private final IdentityHashMap<VoxelShape, double[][]> cache = new IdentityHashMap<>();
     private volatile boolean busy;
+    /** The chunk last asked about in {@link #boxesAt} and whether the client had it; forgotten every tick (chunks arrive between ticks). */
+    private int knownChunkX, knownChunkZ;
+    private boolean knownChunkLoaded, haveKnownChunk;
 
     void reset() {
         building = null;
@@ -84,6 +87,7 @@ final class CollisionScanner implements CollisionBuilder.Shapes {
             haveLast = true;
         }
         level = mc.level;
+        haveKnownChunk = false;
         long t0 = System.nanoTime();
         while (layer < building.layers() && System.nanoTime() - t0 < BUDGET_NS) {
             building.scanLayer(this, layer++);
@@ -105,8 +109,13 @@ final class CollisionScanner implements CollisionBuilder.Shapes {
                 long session = s.sessionsSeen.get();
                 if (gate.due(hash, t, session, REFRESH_MS)) {
                     double[] c = s.mapping.toLinkPos(cx, cy, cz);
-                    s.offerCollision(new Session.CollisionOut(new float[] {(float) c[0], (float) c[1], (float) c[2]},
-                            (float) (s.settings.collisionRadius * s.mapping.scale), link));
+                    // Blocks in chunks the client has not loaded were left out: the radius shrinks to just short of the nearest one,
+                    // so the guest is told how far the snapshot is complete instead of taking those chunks for air.
+                    double covered = done.coveredRadius() * s.mapping.scale;
+                    float radius = (float) covered;
+                    if (radius > covered) radius = Math.nextDown(radius);
+                    if (done.partial()) s.notePartialCollision(radius);
+                    s.offerCollision(new Session.CollisionOut(new float[] {(float) c[0], (float) c[1], (float) c[2]}, radius, link));
                     gate.sent(hash, t, session);
                 }
             } catch (RuntimeException e) {
@@ -123,6 +132,15 @@ final class CollisionScanner implements CollisionBuilder.Shapes {
 
     @Override
     public double[][] boxesAt(int x, int y, int z) {
+        int chunkX = x >> 4, chunkZ = z >> 4;
+        if (!haveKnownChunk || chunkX != knownChunkX || chunkZ != knownChunkZ) {
+            knownChunkX = chunkX;
+            knownChunkZ = chunkZ;
+            knownChunkLoaded = level.hasChunk(chunkX, chunkZ);
+            haveKnownChunk = true;
+        }
+        // An unloaded chunk reads as air on the client; it is not known to be empty.
+        if (!knownChunkLoaded) return CollisionBuilder.UNKNOWN;
         pos.set(x, y, z);
         BlockState st = level.getBlockState(pos);
         if (st.isAir()) return null;

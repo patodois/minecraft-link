@@ -20,8 +20,15 @@ import java.util.Map;
 public final class CollisionBuilder {
     /** The collision boxes of one block, each {@code {minX, minY, minZ, maxX, maxY, maxZ}} in block-local 0..1 units. */
     public interface Shapes {
+        /** The boxes of the block, null or empty for none, or {@link #UNKNOWN} when the world cannot tell (its chunk is not loaded). */
         double[][] boxesAt(int x, int y, int z);
     }
+
+    /**
+     * What {@link Shapes#boxesAt} returns for a block that is neither known solid nor known empty, such as one in a chunk the client
+     * has not loaded. It adds no triangles, and the snapshot then claims completeness only up to it: see {@link #coveredRadius()}.
+     */
+    public static final double[][] UNKNOWN = new double[0][];
 
     private static final byte EMPTY = 0, PARTIAL = 1, FULL = 2;
 
@@ -38,6 +45,8 @@ public final class CollisionBuilder {
     private final double ex, ey, ez;
     private final byte[] kind;
     private final Map<Integer, double[][]> partial = new HashMap<>();
+    /** The distance from the exact centre to the nearest {@link #UNKNOWN} block's cell (taken as tall as for reading), or +inf. */
+    private double nearestUnknown = Double.POSITIVE_INFINITY;
 
     /** A builder centred on the middle of block (centerX, centerY, centerZ). */
     public CollisionBuilder(int centerX, int centerY, int centerZ, int radius) {
@@ -90,6 +99,10 @@ public final class CollisionBuilder {
                 double dx = outside(ex, x, x + 1), dy = outside(ey, y, y + 1 + MAX_OVERHANG), dz = outside(ez, z, z + 1);
                 if (dx * dx + dy * dy + dz * dz > r2) continue;
                 double[][] boxes = shapes.boxesAt(x, y, z);
+                if (boxes == UNKNOWN) {
+                    nearestUnknown = Math.min(nearestUnknown, Math.sqrt(dx * dx + dy * dy + dz * dz));
+                    continue;
+                }
                 if (boxes == null || boxes.length == 0) continue;
                 int i = idx(lx, layer, lz);
                 if (isUnitCube(boxes)) {
@@ -100,6 +113,21 @@ public final class CollisionBuilder {
                 }
             }
         }
+    }
+
+    /** Whether a block within the radius was {@link #UNKNOWN}, so that {@link #coveredRadius()} is less than the radius asked for. */
+    public boolean partial() {
+        return nearestUnknown != Double.POSITIVE_INFINITY;
+    }
+
+    /**
+     * The radius the snapshot can announce (CONTRACT 9.5: complete within {@code radius} of {@code center}): the one asked for, or,
+     * when blocks were {@link #UNKNOWN}, just less than the distance to the nearest of them (0 when the centre's own block is one).
+     * Call after every layer was scanned.
+     */
+    public double coveredRadius() {
+        if (!partial()) return radius;
+        return nearestUnknown > 0 ? Math.min(radius, Math.nextDown(nearestUnknown)) : 0;
     }
 
     /** Distance from {@code p} to the interval [lo, hi] (0 when inside). */
