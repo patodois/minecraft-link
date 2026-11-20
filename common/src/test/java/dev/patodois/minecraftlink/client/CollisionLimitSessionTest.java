@@ -89,8 +89,9 @@ class CollisionLimitSessionTest {
 
             // a snapshot that fits again clears the state without a new message, and the next oversize one is reported anew
             s.offerCollision(new Session.CollisionOut(new float[] {0, 0, 0}, 64f, strip(10)));
-            assertTrue(s.messages.isEmpty() || !s.messages.peek().startsWith("collision snapshot too big"));
-            s.messages.clear();
+            for (String m; (m = s.messages.poll()) != null; ) {
+                assertFalse(m.startsWith("collision snapshot too big"), "a snapshot that fits says nothing: " + m);
+            }
             s.offerCollision(new Session.CollisionOut(new float[] {0, 0, 0}, 64f, strip(CollisionCap.MAX_TRIANGLES + 1)));
             String again = s.messages.poll();
             assertNotNull(again);

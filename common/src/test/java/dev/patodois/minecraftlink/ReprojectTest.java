@@ -95,11 +95,13 @@ class ReprojectTest {
         d[16 * W + 17] = 6f;
         byte[] out = new byte[W * H * 4];
         float[] od = new float[W * H];
-        // look from far to the side so the two project onto a common pixel
+        // the same camera for the frame and the present: nothing moves (two pixels that do land on one are
+        // theNearerSurfaceWinsWhenTwoLandOnOnePixel)
         Reproject.run(px, d, W, H, view(0), PROJ, view(0), PROJ, W, H, out, od);
-        // same camera: both stay separate and keep their depths
         assertEquals(3f, od[16 * W + 16], 1e-3);
         assertEquals(6f, od[16 * W + 17], 1e-3);
+        assertEquals(10, out[(16 * W + 16) * 4], "each keeps its own colour");
+        assertEquals(99, out[(16 * W + 17) * 4]);
     }
 
     /** A camera at the origin whose projection maps a point to x / depth, so that a 2 x 1 frame can be folded onto one pixel. */

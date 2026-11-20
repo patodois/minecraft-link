@@ -207,14 +207,20 @@ class FrameWorkerTest {
         FrameSource s = new FrameSource();
         s.channel(file.toString());
         List<Throwable> failures = new CopyOnWriteArrayList<>();
+        // The pauses go through the worker's Sleeper, not the wall clock: the frame is announced before the first step, and the worker
+        // ends after the fourth pause.
+        s.announce(write(writer, 11));
+        List<Long> pauses = new CopyOnWriteArrayList<>();
         FrameWorker w = new FrameWorker(s, () -> PRESENT, seq -> {
             throw new IllegalStateException("always");
-        }, failures::add).start();
-        s.announce(write(writer, 11));
-        Thread.sleep(700);
-        w.stop();
+        }, failures::add, ms -> {
+            pauses.add(ms);
+            return pauses.size() < 4;
+        });
+        w.start();
         w.join(5000);
-        assertTrue(failures.size() >= 2 && failures.size() <= 4, "composed again after each pause, not in a loop: " + failures.size());
+        assertEquals(java.util.Arrays.asList(250L, 500L, 1000L, 2000L), pauses, "a growing pause after each failure, not a loop");
+        assertEquals(4, failures.size(), "the same frame is composed again after each pause, and fails each time");
         assertNull(s.composed());
     }
 

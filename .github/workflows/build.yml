@@ -72,6 +72,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Test the gate itself
+        run: python3 tools/test_public_tree.py
       - name: Check the commits of this push or pull request
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
