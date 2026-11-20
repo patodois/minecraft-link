@@ -12,7 +12,7 @@ game or rewrite that speaks it: the Rust tools, the Hytale plugin, anything else
 **Adding this to a game.** Read the [guide to adding a game](https://github.com/patodois/rewrite-bridge/blob/main/docs/INTEGRATING.md) first. This mod is its worked example of a Java host and guest: it bundles link-java and, per this README, is built and tested on Fabric (and Quilt), NeoForge and Forge.
 
 **Status.** Version **0.3.0** is the work in progress, not released: contract revision 7 and link-java 0.3.0 (the guest's frames are presented with the ordered read, `PixelFile.Reader.readLatest`, and everything of a pixel channel is dropped when the channel changes or the session ends, see "Guest frames"). The latest release is version **0.2.0** (link-java 0.2.0, contract revision 6), released as [mc-26.3-v0.2.0](https://github.com/patodois/minecraft-link/releases/tag/mc-26.3-v0.2.0): the optional link token, **off by default**, see "Link token" below. The
-the release before it is [mc-26.3-v0.1.2](https://github.com/patodois/minecraft-link/releases/tag/mc-26.3-v0.1.2) (link-java 0.1.3, revision 5, live interop matrix 50/50 pairs on 2026-10-26). What 0.1.2 changed: guest frames are read with link-java's size-aware call, so a
+release before it is [mc-26.3-v0.1.2](https://github.com/patodois/minecraft-link/releases/tag/mc-26.3-v0.1.2) (link-java 0.1.3, revision 5, live interop matrix 50/50 pairs on 2026-10-26). What 0.1.2 changed: guest frames are read with link-java's size-aware call, so a
 frame whose `Frame` datagram disagrees with its slot header is skipped (contract 9.6); and a collision snapshot over the revision 5 limit of 925,696
 triangles is cut to the nearest ones and reported, never dropped silently (see "Host: how it works").
 
@@ -124,7 +124,8 @@ Leaving the world and quitting the game close the link the same way (`despawn` f
 
 ## Try it
 
-Get the jars from the [release `mc-26.3-v0.1.0`](https://github.com/patodois/minecraft-link/releases/tag/mc-26.3-v0.1.0) (the files have the names below, without the folder), or build them
+Get the jars from the latest [release `mc-26.3-v0.2.0`](https://github.com/patodois/minecraft-link/releases/tag/mc-26.3-v0.2.0) (named like the ones below, without the folder
+and with `0.2.0` for `0.3.0`), or build them
 once (`./gradlew build`, see "Build and test"); a build leaves them in `<loader>/build/libs/`.
 
 | Instance runs | Drop this jar into the instance's `mods` folder | Also needed |
@@ -188,7 +189,7 @@ defaults: `/link host` and `/link guest` refuse to start and say in the chat whi
   "role": "host",              // default role (the commands choose a role themselves)
   "port": 47800,               // control port: the host listens on it, the guest connects to it
   "udp_port": 0,               // 0 = any free port
-  "flip_x": false,             // mirror the world along X / Z when the other game's axes differ
+  "flip_x": false,             // mirror the world along X / Z when the other game's axes differ (set both or neither: see below)
   "flip_z": false,
   "scale": 1.0,                // link metres per block
   "offset": [0, 0, 0],         // link position of the Minecraft origin (after flip and scale); finite numbers
@@ -215,7 +216,8 @@ a Rust guest's ground is y = 0, so the run used for the screenshots below has `"
 
 Any program on this machine that can open a TCP connection to `127.0.0.1` can start a session with a host. The token closes that door: a host
 that has one answers every guest that does not send it with `bye unauthorized`. It keeps out other users of the machine and any process that cannot
-read your files, and it defeats a program that grabs the control port before the host starts. It does not protect against a process running as you
+read your files from a session (such a process can still open connections that fail the handshake; their notices are limited, see
+"Threads and safety"), and it defeats a program that grabs the control port before the host starts. It does not protect against a process running as you
 (it can read the file and the game's memory anyway), against root, or against anyone reading the clear-text loopback traffic (CONTRACT 6.2 has the full list).
 
 **It is off by default**, so a Minecraft with this mod keeps working with every other program exactly as before (a host without a token accepts any
@@ -258,6 +260,10 @@ Sign checks done in the tests: yaw 0 gives the identity rotation and faces +Z; y
 +90 faces -Y; a camera at yaw 0 puts a point 5 m to the south at view z = -5, and a point to the east
 at negative view x (east is to the left when facing south); `Mapping` agrees with Minecraft's own
 camera quaternion for random yaw and pitch.
+
+`flip_x` and `flip_z` are diagnostic settings. One of them alone is a mirror: the host camera's `view` then has determinant -1 (a
+reflection). The positions are right, but every guest triangle's winding on screen is reversed, so a guest that culls back faces
+draws its models inside out. Set both or neither.
 
 The guest's pose is the **feet position** (the entity origin), the **view** rotation, the real
 displacement over the tick as velocity, the yaw change as angular velocity about +Y, and the TELEPORT flag on the first pose and
@@ -319,7 +325,7 @@ is shown, not roll. While a guest's frames are on screen the placeholder is hidd
 
 **Guest frames (pixel channel, CONTRACT 9.6 and 9.7).**
 
-1. `frame_channel` names the pixel file; the frame worker maps it read-only (`PixelFile.Reader` in
+1. `frame_channel` names the pixel file; the frame worker opens it read-only (`PixelFile.Reader` in
    link-java: all header and depth checks of the contract, the seqlock, an unknown `depth_format` read as colour only).
 2. On each `Frame` it copies the slot with the ordered call `reader.readLatest(frame, true)` (link-java 0.3.0: a frame is skipped, before any pixel is copied, when its datagram's width or height is 0 or above the file's, or differs from the slot header's, when its number is 0, and when it is not newer than the last one shown from this file; only the newest announcement is kept while the worker is busy, so a late older `Frame` datagram is not what gets read), looks `camera_seq` up in a ring of the last 256 cameras sent (a second at 240 fps; the contract asks for half a second) and reprojects the
    frame (colour and linear depth in metres) from that camera to the one being presented now (`Reproject`, on a helper thread).
@@ -338,7 +344,7 @@ is shown, not roll. While a guest's frames are on screen the placeholder is hidd
   client tick (a frozen game) it stops, so the peer stops hearing heartbeats and ends the session, as the contract intends. That is why the
   mod runs its own link loop instead of link-java's `LinkRunner`, which polls whatever the game does.
 - Closing (`/link stop`, leaving the world, quitting) runs on a helper thread: despawn, `bye`, half-close, drain 200 ms, close.
-  Only at game exit does the shutdown hook wait (at most 2 s) so the bye gets out.
+  Only at game exit does the mod wait (at most 2 s, in the loader's game-stopping event) so the bye gets out.
   A `/link host` or `/link guest` that comes while the previous link is still closing waits for that close and starts on the next tick after
   it (the old host holds its port until the drain ends, and link-java 0.3.0 removes the endpoint file at the end of its close).
 - Only `127.0.0.1` is used, and the peer's datagrams are accepted from its announced address and session only.
@@ -346,7 +352,7 @@ is shown, not roll. While a guest's frames are on screen the placeholder is hidd
   handshake needs no token), so they are limited: per kind of line a burst of 3, then one every 5 s, at most 64 waiting and 4 written
   per tick. What is held back is reported as one `N more "<kind>" notices were not shown` line and counted in `/link status`. Text from the
   peer (game name, provider, asset, entity name, paths, reasons) loses control characters and `§` formatting codes and is cut to 120 characters.
-- The pixel file path comes from the peer: it must be absolute, a regular file, and pass the contract's size checks before it is mapped (read-only).
+- The pixel file path comes from the peer: it must be absolute, a regular file, and pass the contract's size checks before it is read (read-only).
 - **Input focus**: while the other side holds the focus, `LocalPlayer.input` is replaced by an empty `ClientInput` (no keys pressed) and put back when the
   focus returns or the session ends. Movement keys, jump and sneak are handed over; mouse look, chat and the inventory stay with Minecraft.
 
@@ -404,7 +410,7 @@ git clone https://github.com/patodois/minecraft-link
 cd minecraft-link
 export JAVA_HOME=/opt/homebrew/opt/openjdk@25         # or any JDK 25; see "Which JDK"
 ./gradlew build --no-daemon                           # all loaders: <loader>/build/libs/minecraft-link-<loader>-26.3-0.3.0.jar, and the tests
-./gradlew :common:test --no-daemon                    # the unit tests only (119, plus 2 that need the Rust reference peers)
+./gradlew :common:test --no-daemon                    # the unit tests only (133, plus 2 that need the Rust reference peers)
 ./gradlew :fabric:runClient --no-daemon               # the real client with an offline dev account (-Xmx2G); also :neoforge: and :forge:
 ```
 
@@ -495,7 +501,7 @@ single-loader code paths they covered are unchanged and live in `common`.
 | **Gradle, toolchain** | The build tool, and its way of finding (or downloading) the JDK a project asks for, independent of the JDK Gradle itself runs on. |
 | **composite build** | A Gradle build that includes another project's source (here `link-java`) instead of a published artifact. |
 | **jar-in-jar (`jarJar`)** | A mod jar that carries another jar inside it; the loader unpacks it at start. This is how `link-java` ships inside every loader's jar. |
-| **Mixin** | A library that lets a mod change a method of Minecraft's classes at load time. This mod uses two small, read-only ones on 26.3. |
+| **Mixin** | A library that lets a mod change a method of Minecraft's classes at load time. This mod has three small mixin classes on 26.3: one with two read-only injections, and two invokers. |
 | **`26.3`** | Mojang's version number since 2026: the year (26) and the number of the release in that year (3). It is the version after 1.21.x; Minecraft 26.x ships unobfuscated, with Mojang's own names. |
 | **dev client, `runClient`** | The Minecraft client started from the build with the mod on the class path, with an offline account, for testing. |
 | **superflat** | A world type with flat ground. Ground height depends on the version (y = -60 in a current Superflat, 4 in the game's own flat test world). |

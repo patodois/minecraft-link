@@ -160,7 +160,7 @@ public final class FrameSource {
         this(MAX_PIXELS, null);
     }
 
-    /** {@code log} gets a line when a pixel file is mapped, refused or gone (may be null). */
+    /** {@code log} gets a line when a pixel file is opened, refused or gone (may be null). */
     public FrameSource(long maxPixels, Consumer<String> log) {
         this.maxPixels = maxPixels;
         this.log = log;
@@ -392,7 +392,7 @@ public final class FrameSource {
                 throw new PixelFile.FormatException(why);
             }
             note = "pixel file " + reader.width + "x" + reader.height + (reader.hasDepth() ? " with depth" : " colour only");
-            say("pixel file " + want + " mapped: " + reader.width + "x" + reader.height + ", " + reader.slots + " slots, depth plane: " + reader.hasDepth());
+            say("pixel file " + want + " opened: " + reader.width + "x" + reader.height + ", " + reader.slots + " slots, depth plane: " + reader.hasDepth());
         } catch (PixelFile.FormatException e) {
             refuse(want, gen, e);
         } catch (NoSuchFileException e) {

@@ -18,8 +18,9 @@ minecraft {
 			jvmArgs '-Xmx2G'
 			// macOS: the window system must run on the first thread (Loom and ModDevGradle add this themselves; ForgeGradle does not).
 			if (System.getProperty('os.name').toLowerCase().contains('mac')) jvmArgs '-XstartOnFirstThread'
-			// The loader's launch profile passes -Djava.net.preferIPv6Addresses=system (see NeoForge's build file for why that matters here).
-			// ForgeGradle puts its own -D...=system first on the command line, so ours goes there as a JVM argument, after it.
+			// The loader's launch profile passes -Djava.net.preferIPv6Addresses=system. link-java 0.3.0 still uses 127.0.0.1 under it (see
+			// NeoForge's build file); the dev client turns it off only to match the other loaders' dev runs. ForgeGradle puts its own
+			// -D...=system first on the command line, so ours goes there as a JVM argument, after it.
 			jvmArgs '-Djava.net.preferIPv6Addresses=false'
 			// Scripted runs (see AutoTest): ./gradlew :forge:runClient -Pautotest=/path/script.txt -Pshots=/path/dir
 			if (project.hasProperty('autotest')) {

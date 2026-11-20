@@ -7,7 +7,7 @@ This branch targets Minecraft 26.3 and implements host/guest roles through link-
 
 - Run Gradle with JDK 25 on this branch; CI uses Temurin 25 on Linux and macOS.
 - The resolver downloads Java 21 for tools that need it; use the checked-in Gradle wrapper.
-- Keep a link-java checkout next to this repository (`../link-java`), as CI does.
+- Keep a link-java checkout next to this repository (`../link-java`), as CI does (at the tag of `link_java_version`).
 - `-PlinkJavaDir=<path>` selects another checkout; the README specifies link-java v0.3.0.
 - Exact CI build/test command from `.github/workflows/build.yml`:
 
@@ -25,11 +25,14 @@ Optional scripted client runs use `:fabric:runClient`, `:neoforge:runClient` or 
 - `common/src/test/`: coordinates, cameras, collisions, sessions and settings tests.
 - `fabric/`, `neoforge/`, `forge/`: loader entry points, events and link-java bundling.
 - `autotest/`: scripts for real client runs.
-- `docs/`: integration details and recorded client checks.
+- `docs/test-logs/`: recorded client checks.
+- `tools/`: the public-tree gate (`check_public_tree.py`), its tests (`test_public_tree.py`) and the release check (`verify-release.sh`).
 
 ## Project rules
 
-- The render/game thread must not call the link or wait; exchange samples through thread-safe holders.
+- During play the render/game thread does not call the link or wait: it exchanges samples through thread-safe holders, and
+  `/link status` reads only what the link thread copied. The exceptions are `/link host|guest`, which opens the session on the
+  game thread (the bind and, with a token, the endpoint file write), and game exit, which waits up to 2 s for the bye.
 - Keep link I/O, collision construction and frame reading on their documented worker threads.
 - Use only loopback `127.0.0.1` and validate peer address/session, pixel-file paths and sizes.
 - Keep mixin compatibility at `JAVA_21`: Forge's Mixin version rejects `JAVA_25`.
@@ -43,7 +46,7 @@ Optional scripted client runs use `:fabric:runClient`, `:neoforge:runClient` or 
 - Never commit game files, extracted assets, renders, decompiled code or secrets.
 - The public-tree gate needs Python 3.9+ and Git; run it from the repository root:
   `python3 tools/check_public_tree.py` (checks Git's index, including staged new files).
-- CI checks committed changes with `python3 tools/check_public_tree.py --range BASE..HEAD`.
+- CI checks committed changes with `python3 tools/check_public_tree.py --range BASE..HEAD` and runs `python3 tools/test_public_tree.py`.
 
 ## Contributing, license and AI
 
