@@ -13,7 +13,6 @@ import dev.patodois.rewritelink.Endpoint;
 import dev.patodois.rewritelink.Link;
 import dev.patodois.rewritelink.LinkConfig;
 import dev.patodois.rewritelink.LinkEvent;
-import dev.patodois.rewritelink.LinkRunner;
 import dev.patodois.rewritelink.Wire;
 import dev.patodois.rewritelink.Wire.WireException;
 import java.io.IOException;
@@ -31,9 +30,13 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>Threads: the game thread (which is also the render thread in Minecraft 26.3: one thread
  * extracts and draws) never calls into {@link Link}; it drops its samples into the
  * {@code AtomicReference}s below ({@link #offerCamera}, {@link #offerCollision}, {@link #offerPose})
- * and reads {@link #remotes} and the counters. The link thread ({@link LinkRunner}, one
- * daemon thread, 2 ms period) polls the link, sends whatever was offered, and puts what arrives into
- * thread-safe holders. A sample not yet sent when a newer one arrives is replaced, as the protocol's
+ * and reads {@link #remotes} and the counters. The link thread (one daemon thread, 2 ms period) polls
+ * the link, sends whatever was offered, and puts what arrives into thread-safe holders.
+ *
+ * <p>Heartbeats (CONTRACT 7) are sent by {@link Link#poll}. In the game the session {@linkplain #followGameTicks follows the game's
+ * ticks}: the link thread polls only while the game has ticked within {@link #GAME_STALL_MS}, so a frozen game stops beating and its
+ * peer notices, as the contract intends. link-java's own {@code LinkRunner} polls whatever the game does, which is why this class
+ * runs its own loop. A sample not yet sent when a newer one arrives is replaced, as the protocol's
  * "latest wins" rule allows, so nothing ever queues up behind a slow peer.
  */
 final class Session {
@@ -64,7 +67,13 @@ final class Session {
     final Mapping mapping;
     final Link link;
     final dev.patodois.minecraftlink.CameraRing cameraRing = new dev.patodois.minecraftlink.CameraRing(dev.patodois.minecraftlink.CameraRing.DEFAULT_CAPACITY);
-    final LinkRunner runner;
+    private final Thread loop;
+    private volatile boolean running = true;
+    /** The game has not ticked for this long: it is frozen, and the link thread stops polling (and so stops the heartbeats). */
+    static final long GAME_STALL_MS = 1000;
+    /** Whether polling waits for the game's ticks ({@link #followGameTicks}); off for a session without a game, as in the tests. */
+    private volatile boolean followsGame;
+    private volatile long lastGameTickNs;
     final String localName;
     final long startedMs = System.currentTimeMillis();
     /** The control port the host listens on (or the guest connects to), read once so the game thread never asks the link. */
@@ -133,7 +142,47 @@ final class Session {
         this.link = link;
         this.controlPort = role == Role.HOST ? link.controlPort() : settings.port;
         this.localName = localName;
-        this.runner = new LinkRunner(link, this::onEvent, this::tick, 2);
+        this.loop = new Thread(this::run, "minecraft-link-" + role.wire);
+        this.loop.setDaemon(true);
+    }
+
+    /** The link thread: poll (which sends the heartbeats), hand the events on, send what was offered; every 2 ms. */
+    private void run() {
+        while (running) {
+            if (!followsGame || System.nanoTime() - lastGameTickNs < GAME_STALL_MS * 1_000_000L) {
+                List<LinkEvent> events;
+                try {
+                    events = link.poll();
+                } catch (RuntimeException e) {
+                    LinkManager.LOG.warn("link poll failed", e);
+                    events = List.of();
+                }
+                for (LinkEvent e : events) {
+                    try {
+                        onEvent(e);
+                    } catch (RuntimeException ex) {
+                        LinkManager.LOG.warn("link event {} failed", e.getClass().getSimpleName(), ex);
+                    }
+                }
+                try {
+                    tick();
+                } catch (RuntimeException e) {
+                    LinkManager.LOG.warn("link tick failed", e);
+                }
+            }
+            java.util.concurrent.locks.LockSupport.parkNanos(2_000_000L);
+        }
+    }
+
+    /** From now on the link is polled only while {@link #gameTick} is called (game thread, every client tick). */
+    void followGameTicks() {
+        lastGameTickNs = System.nanoTime();
+        followsGame = true;
+    }
+
+    /** The game ticked (game thread). */
+    void gameTick() {
+        lastGameTickNs = System.nanoTime();
     }
 
     static Session open(Role role, LinkSettings settings, String localName) throws IOException {
@@ -152,7 +201,7 @@ final class Session {
         }
         Link link = role == Role.HOST ? Link.host(cfg) : Link.guest(cfg);
         Session s = new Session(role, settings, link, localName, endpointFile);
-        s.runner.start();
+        s.loop.start();
         return s;
     }
 
@@ -364,7 +413,17 @@ final class Session {
         } catch (WireException ignored) {
             // already gone
         }
-        runner.close();
+        // The link thread is stopped first (never interrupted: an interrupt can close a channel under link-java), then the link
+        // says bye, half-closes and drains.
+        running = false;
+        if (Thread.currentThread() != loop) {
+            try {
+                loop.join(1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        link.close();
     }
 
     /** What {@code /link status} says about the collision size limit: it is never silent that triangles were left out. */

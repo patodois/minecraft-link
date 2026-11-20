@@ -332,7 +332,10 @@ is shown, not roll. While a guest's frames are on screen the placeholder is hidd
 
 - Minecraft 26.3 extracts and draws on one thread (the game/render thread). **Nothing on it ever calls
   into the link or waits**: it writes samples into `AtomicReference`s, reads thread-safe holders, and uploads/draws what the frame worker finished.
-- Link I/O (`LinkRunner`, 2 ms period), the collision builder and the frame worker are daemon threads.
+- Link I/O (one link thread per session, 2 ms period), the collision builder and the frame worker are daemon threads.
+- Heartbeats (CONTRACT 7) go out when the link thread polls link-java, and it polls only while the game ticks: after one second without a
+  client tick (a frozen game) it stops, so the peer stops hearing heartbeats and ends the session, as the contract intends. That is why the
+  mod runs its own link loop instead of link-java's `LinkRunner`, which polls whatever the game does.
 - Closing (`/link stop`, leaving the world, quitting) runs on a helper thread: despawn, `bye`, half-close, drain 200 ms, close.
   Only at game exit does the shutdown hook wait (at most 2 s) so the bye gets out.
   A `/link host` or `/link guest` that comes while the previous link is still closing waits for that close and starts on the next tick after

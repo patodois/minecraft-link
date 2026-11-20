@@ -76,6 +76,7 @@ public final class LinkManager {
             LOG.warn("could not start the link", e);
             return "could not start the " + role.wire + ": " + e.getMessage();
         }
+        session.followGameTicks(); // heartbeats only while the game ticks (CONTRACT 7)
         scanner.reset();
         if (role == Role.HOST && settings.showFrames) frames.start(session);
         guestPublisher.reset();
@@ -143,6 +144,7 @@ public final class LinkManager {
         }
         Session s = session;
         if (s == null) return;
+        s.gameTick();
         if (mc.level == null || mc.player == null) {
             // left the world: end the session politely
             session = null;

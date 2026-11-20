@@ -57,6 +57,10 @@ class RestartSessionTest {
             // what LinkManager does with a /link host that comes now: wait for the close, never start beside it
             assertTrue(waitFor(() -> !closer.busy(), 5000), "the close ends");
             assertFalse(t.isAlive());
+            Thread.sleep(200);
+            java.util.List<String> said = new java.util.ArrayList<>();
+            for (String m; (m = guest.messages.poll()) != null; ) said.add(m);
+            assertTrue(said.contains("link lost: peer said bye: closing"), "the old host said bye (CONTRACT 6.1): " + said);
             b = Session.open(Role.HOST, settings(file, port), "host"); // the same port: no BindException
             assertEquals(port, b.controlPort);
             Thread.sleep(300); // anything the old close still had to do would have done it by now
