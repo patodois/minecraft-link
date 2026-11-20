@@ -39,9 +39,12 @@ dependencies {
 
 	// The passthrough link protocol (pure Java), built from ../link-java and bundled into the jar (jarJar).
 	implementation "dev.patodois:link-java:${rootProject.link_java_version}"
+	// link-java is 0.x: its minor versions change the API (0.3.0 brought readLatest), so the jar accepts only this minor version.
+	// Another mod that bundles a newer, incompatible link-java must not be chosen in its place.
+	def (ljMajor, ljMinor) = rootProject.link_java_version.tokenize('.')
 	jarJar("dev.patodois:link-java") {
 		version {
-			strictly "[${rootProject.link_java_version},)"
+			strictly "[${rootProject.link_java_version},${ljMajor}.${ljMinor.toInteger() + 1}.0)"
 			prefer rootProject.link_java_version
 		}
 	}
