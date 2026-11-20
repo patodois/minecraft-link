@@ -179,7 +179,9 @@ prints the player's poses.
 
 ## `config/minecraft-link.json`
 
-Written with the defaults on first start. Unknown keys are ignored.
+Written with the defaults on first start. Unknown keys are ignored. A file with an error (bad JSON, a value out of range) is **not** replaced by the
+defaults: `/link host` and `/link guest` refuse to start and say in the chat which file and which error, until it is fixed. The defaults have
+`token_auth` off, so falling back to them would silently turn off a token you asked for.
 
 ```json
 {

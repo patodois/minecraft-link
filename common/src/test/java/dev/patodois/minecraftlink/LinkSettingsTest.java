@@ -65,6 +65,24 @@ class LinkSettingsTest {
         assertFalse(d.toJson().contains("\"token\""));
     }
 
+    /** A file with an error must not turn the token off: the defaults have token_auth false, so loading refuses instead of falling back. */
+    @Test
+    void aBrokenFileIsRefusedNotReplacedByTheDefaults(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path file = dir.resolve("minecraft-link.json");
+        java.nio.file.Files.writeString(file, "{\"token_auth\":true,\"collision_radius\":100}");
+        Exception e = assertThrows(Exception.class, () -> LinkSettings.load(file, w -> {}));
+        assertTrue(e.getMessage().contains("collision_radius") && e.getMessage().contains(file.toString()), e.getMessage());
+        java.nio.file.Files.writeString(file, "{\"token_auth\":true,");
+        assertThrows(Exception.class, () -> LinkSettings.load(file, w -> {}));
+        // a missing file is still written with the defaults and used
+        java.nio.file.Path fresh = dir.resolve("sub").resolve("minecraft-link.json");
+        assertFalse(LinkSettings.load(fresh, w -> {}).tokenAuth);
+        assertTrue(java.nio.file.Files.isRegularFile(fresh));
+        // and a good one is read
+        java.nio.file.Files.writeString(file, "{\"token_auth\":true}");
+        assertTrue(LinkSettings.load(file, w -> {}).tokenAuth);
+    }
+
     @Test
     void rejectsAnEndpointFileThatIsNotAPath() {
         assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"endpoint_file\":\"a\\u0000b\"}"));

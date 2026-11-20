@@ -36,8 +36,18 @@ public final class LinkManager {
         configFile = file;
     }
 
-    void loadSettings() {
-        settings = LinkSettings.load(configFile, LOG::warn);
+    /**
+     * Reads the config file. With an error in it the previous settings stay for {@code /link status}, the error is kept and returned,
+     * and {@link #start} refuses to start a link until the file is fixed (see there). Returns null when the file was read.
+     */
+    String loadSettings() {
+        try {
+            settings = LinkSettings.load(configFile, LOG::info);
+            return null;
+        } catch (LinkSettings.ConfigException e) {
+            LOG.warn("config not used: {}", e.getMessage());
+            return e.getMessage();
+        }
     }
 
     /** {@code /link host} / {@code /link guest}. Returns a line for the player. */
@@ -45,7 +55,10 @@ public final class LinkManager {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return "join a world first";
         if (session != null) return "already running (" + session.describe() + "); /link stop first";
-        loadSettings();
+        // A broken file is not replaced by the defaults: they have token_auth off, so a typo anywhere in the file would turn off the
+        // token the user asked for, and nothing else in it can be trusted either. The player is told here, in the chat.
+        String configError = loadSettings();
+        if (configError != null) return "not starting: the config file has an error, fix it and try again (" + configError + ")";
         if (port != null) settings.port = port;
         try {
             session = Session.open(role, settings, mc.getUser().getName());

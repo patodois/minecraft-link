@@ -128,18 +128,30 @@ public final class LinkSettings {
         return GSON.toJson(o) + "\n";
     }
 
-    /** Reads the file, writing the defaults first when it does not exist. Falls back to defaults (and says why) when it is broken. */
-    public static LinkSettings load(Path file, java.util.function.Consumer<String> warn) {
+    /** The config file could not be read or has an error; the message names the file and the error. */
+    public static final class ConfigException extends Exception {
+        public ConfigException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /**
+     * Reads the file, writing the defaults first when it does not exist ({@code info} is told). A file that exists but cannot be
+     * read or has any error is refused with a {@link ConfigException}, never replaced by the defaults: the defaults have
+     * {@code token_auth} off, so falling back would silently turn off the token a user asked for in the broken file.
+     */
+    public static LinkSettings load(Path file, java.util.function.Consumer<String> info) throws ConfigException {
         try {
             if (!Files.exists(file)) {
-                Files.createDirectories(file.getParent());
+                Path dir = file.toAbsolutePath().getParent();
+                if (dir != null) Files.createDirectories(dir);
                 Files.writeString(file, new LinkSettings().toJson(), StandardCharsets.UTF_8);
+                info.accept("wrote the default settings to " + file);
                 return new LinkSettings();
             }
             return parse(Files.readString(file, StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException e) {
-            warn.accept("could not use " + file + ": " + e.getMessage() + "; using the defaults");
-            return new LinkSettings();
+            throw new ConfigException(file + ": " + e.getMessage(), e);
         }
     }
 
