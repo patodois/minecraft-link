@@ -13,7 +13,15 @@ import dev.patodois.rewritelink.Wire;
 public final class PoseTrack {
     public static final long MAX_EXTRAPOLATION_US = 250_000;
 
-    private static final int CAP = 16;
+    /**
+     * How far back the track keeps samples: the longest {@code interp_delay_ms} (1000) plus a quarter of a second, so the moment an
+     * entity is shown at has samples on both sides whatever the guest's pose rate (16 samples were 267 ms at 60 Hz).
+     */
+    public static final long RETAIN_US = 1_250_000;
+    /** A hard cap on the samples kept, whatever the rate (a peer may send poses far faster than any game ticks). */
+    public static final int MAX_SAMPLES = 256;
+
+    private static final int CAP = MAX_SAMPLES;
     private final Wire.Pose[] ring = new Wire.Pose[CAP];
     private int count;
     private float[] lastGoodScale = {1, 1, 1};
@@ -31,7 +39,8 @@ public final class PoseTrack {
     }
 
     /**
-     * Adds a pose, keeping time order; a pose older than the newest by more than the ring holds is ignored.
+     * Adds a pose, keeping time order; samples older than {@link #RETAIN_US} before the newest are let go, and when
+     * {@link #MAX_SAMPLES} are held a pose older than all of them is ignored.
      * A guest is another program: a pose with a NaN or infinite position or rotation is dropped, and a NaN or
      * infinite scale is ignored (the entity keeps the last finite scale, 1 before any).
      */
@@ -61,6 +70,20 @@ public final class PoseTrack {
         System.arraycopy(ring, pos, ring, pos + 1, count - pos);
         ring[pos] = p;
         count++;
+        // Let go of the samples older than RETAIN_US before the newest, keeping one beyond it to interpolate from.
+        long newest = ring[count - 1].timeUs();
+        int drop = 0;
+        while (count - drop > 2 && newest - ring[drop + 1].timeUs() > RETAIN_US) drop++;
+        if (drop > 0) {
+            System.arraycopy(ring, drop, ring, 0, count - drop);
+            java.util.Arrays.fill(ring, count - drop, count, null);
+            count -= drop;
+        }
+    }
+
+    /** How many samples the track holds. */
+    public synchronized int size() {
+        return count;
     }
 
     public synchronized boolean isEmpty() {

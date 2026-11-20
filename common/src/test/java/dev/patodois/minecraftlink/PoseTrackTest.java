@@ -14,6 +14,26 @@ class PoseTrackTest {
                 new float[] {vx, 0, 0}, new float[3]);
     }
 
+    /** interp_delay_ms goes up to 1000: at a guest's 60 Hz the track must still hold samples on both sides of now - 1000 ms. */
+    @Test
+    void theTrackCoversTheLongestInterpolationDelay() {
+        PoseTrack t = new PoseTrack();
+        long t0 = 10_000_000, step = 16_667;
+        int n = 90; // 1.5 s at 60 Hz, x grows 1 m per sample
+        for (int i = 0; i < n; i++) t.add(pose(t0 + i * step, i, 0, 0));
+        long newest = t0 + (n - 1) * step;
+        for (long delay : new long[] {500_000, 1_000_000}) {
+            long at = newest - delay;
+            double x = t.at(at).translation()[0];
+            double expected = (double) (at - t0) / step;
+            assertEquals(expected, x, 1e-3, "the pose " + delay / 1000 + " ms back is interpolated, not the oldest one kept");
+        }
+        // samples far older than any delay are let go: the track stays small at a high rate
+        PoseTrack fast = new PoseTrack();
+        for (int i = 0; i < 10_000; i++) fast.add(pose(t0 + i * 1_000L, i, 0, 0)); // 1000 Hz for 10 s
+        assertTrue(fast.size() <= PoseTrack.MAX_SAMPLES, "kept " + fast.size());
+    }
+
     @Test
     void aNonFiniteScaleIsIgnored() {
         PoseTrack t = new PoseTrack();
