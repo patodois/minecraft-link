@@ -106,7 +106,9 @@ final class CollisionScanner implements CollisionBuilder.Shapes {
                 List<float[]> link = CollisionBuilder.map(world, s.mapping);
                 long hash = CollisionBuilder.hash(link);
                 long t = System.currentTimeMillis();
-                long session = s.sessionsSeen.get();
+                // Unique across sessions: a worker of the previous session that records after /link stop reset the gate cannot
+                // match the first peer of the next session (sessionsSeen restarts at 1 in every Session).
+                long session = s.peerNumber;
                 if (gate.due(hash, t, session, REFRESH_MS)) {
                     double[] c = s.mapping.toLinkPos(cx, cy, cz);
                     // Blocks in chunks the client has not loaded were left out: the radius shrinks to just short of the nearest one,

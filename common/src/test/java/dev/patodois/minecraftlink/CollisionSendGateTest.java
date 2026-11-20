@@ -28,6 +28,20 @@ class CollisionSendGateTest {
         assertFalse(g.due(42, 10_200, 2, REFRESH), "and then it is not repeated");
     }
 
+    /**
+     * /link stop resets the gate on the game thread while the collision worker may still finish a snapshot of the old session and
+     * record it after the reset. With peer numbers unique across sessions that late record cannot hold back the first snapshot of the
+     * next session's first peer.
+     */
+    @Test
+    void aLateRecordFromTheOldSessionDoesNotHoldBackTheNextOne() {
+        CollisionSendGate g = new CollisionSendGate();
+        long oldPeer = 7, newPeer = 8;
+        g.reset();
+        g.sent(42, 10_000, oldPeer); // the late worker
+        assertTrue(g.due(42, 10_100, newPeer, REFRESH), "the new session's first peer gets the snapshot at once");
+    }
+
     @Test
     void resetForgetsWhatWasSent() {
         CollisionSendGate g = new CollisionSendGate();

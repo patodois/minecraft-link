@@ -68,6 +68,8 @@ class RestartSessionTest {
             assertEquals(port, Endpoint.read(file).controlPort());
             Session nb = b;
             assertTrue(waitFor(() -> nb.isConnected() && guest.isConnected(), 6000), "the guest reconnects to the new host");
+            // the collision send gate keys on this: the first peer of the new session is not the first peer of the old one
+            assertTrue(a.peerNumber > 0 && b.peerNumber > 0 && a.peerNumber != b.peerNumber, a.peerNumber + " " + b.peerNumber);
         } finally {
             guest.closeBlocking();
             if (b != null) b.closeBlocking();

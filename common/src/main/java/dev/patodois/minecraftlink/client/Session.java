@@ -130,6 +130,9 @@ final class Session {
     final AtomicLong framesReceived = new AtomicLong();
     final AtomicLong camerasReceived = new AtomicLong();
     final AtomicLong sessionsSeen = new AtomicLong();
+    /** Numbers every peer this game connected to, across all sessions; {@link #peerNumber} is the current one's, 0 before the first. */
+    private static final AtomicLong PEERS = new AtomicLong();
+    volatile long peerNumber;
 
     private volatile boolean spawnPending;
 
@@ -318,6 +321,7 @@ final class Session {
             peer = c.peer();
             focus = Role.HOST; // the host has the focus when a session starts
             sessionsSeen.incrementAndGet();
+            peerNumber = PEERS.incrementAndGet();
             if (role == Role.GUEST) spawnPending = true;
             messages.add("connected", "connected to " + Notices.peerText(c.peer().game()) + " (" + c.peer().role().wire + ", protocol v" + c.peer().protocol() + ")");
         } else if (e instanceof LinkEvent.Lost l) {
