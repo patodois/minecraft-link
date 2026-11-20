@@ -71,7 +71,7 @@ public final class LinkManager {
         if (configError != null) return "not starting: the config file has an error, fix it and try again (" + configError + ")";
         if (port != null) settings.port = port;
         try {
-            session = Session.open(role, settings, mc.getUser().getName());
+            session = Session.open(role, settings, settings.guestName); // never the account name: see LinkSettings.guestName
         } catch (IOException e) {
             LOG.warn("could not start the link", e);
             return "could not start the " + role.wire + ": " + e.getMessage();

@@ -65,6 +65,15 @@ class LinkSettingsTest {
         assertThrows(JsonParseException.class, () -> LinkSettings.parse("{\"guest_entity\":-1}"));
     }
 
+    /** The guest's spawn carries this name, not the player's account name: with the token off any local process on the port reads it. */
+    @Test
+    void theGuestNameIsASettingThatDefaultsToNoAccountName() {
+        assertEquals("Minecraft", new LinkSettings().guestName);
+        assertEquals("Minecraft", LinkSettings.parse(new LinkSettings().toJson()).guestName);
+        assertEquals("Steve", LinkSettings.parse("{\"guest_name\":\"Steve\"}").guestName);
+        assertTrue(new LinkSettings().toJson().contains("\"guest_name\": \"Minecraft\""));
+    }
+
     @Test
     void tokenSettingsAreOffByDefaultAndRoundTrip() {
         LinkSettings d = new LinkSettings();

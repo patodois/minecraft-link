@@ -199,6 +199,7 @@ defaults: `/link host` and `/link guest` refuse to start and say in the chat whi
   "guest_entity": 1,           // guest: entity id (0 to 4294967295), and what `spawn` announces
   "guest_provider": "Minecraft",
   "guest_asset": "minecraft:player",
+  "guest_name": "Minecraft",   // guest: the display name in `spawn` (your account name is not sent unless you put it here)
   "heartbeat_ms": 250,
   "timeout_ms": 2000,
   "show_frames": true,         // host: draw the guest's pixel-file frames

@@ -41,6 +41,11 @@ public final class LinkSettings {
     public long guestEntity = 1;
     public String guestProvider = "Minecraft";
     public String guestAsset = "minecraft:player";
+    /**
+     * Guest: the display name in {@code spawn}. Not the player's account name by default: with the token off, any local process that
+     * holds the port receives it.
+     */
+    public String guestName = "Minecraft";
     public int heartbeatMs = 250;
     public int timeoutMs = 2000;
     /** Host: draw the pixel-file frames of a guest (needs the guest to announce a frame_channel). */
@@ -91,6 +96,7 @@ public final class LinkSettings {
         s.guestEntity = longIn(o, "guest_entity", s.guestEntity, 0, 0xFFFF_FFFFL);
         s.guestProvider = str(o, "guest_provider", s.guestProvider);
         s.guestAsset = str(o, "guest_asset", s.guestAsset);
+        s.guestName = str(o, "guest_name", s.guestName);
         // CONTRACT 8: a hello carries 10 to 10000; a configuration outside it sends the nearest value inside it.
         s.heartbeatMs = Math.max(10, Math.min(10000, intIn(o, "heartbeat_ms", s.heartbeatMs, Integer.MIN_VALUE, Integer.MAX_VALUE)));
         s.timeoutMs = intIn(o, "timeout_ms", s.timeoutMs, 100, 600000);
@@ -123,6 +129,7 @@ public final class LinkSettings {
         o.addProperty("guest_entity", guestEntity);
         o.addProperty("guest_provider", guestProvider);
         o.addProperty("guest_asset", guestAsset);
+        o.addProperty("guest_name", guestName);
         o.addProperty("heartbeat_ms", heartbeatMs);
         o.addProperty("timeout_ms", timeoutMs);
         o.addProperty("show_frames", showFrames);
