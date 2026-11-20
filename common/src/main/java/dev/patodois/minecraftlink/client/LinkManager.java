@@ -23,6 +23,10 @@ public final class LinkManager {
     final GuestPublisher guestPublisher = new GuestPublisher();
     final InputGate inputGate = new InputGate();
     final FrameOverlay frames = new FrameOverlay();
+    private final SessionCloser closer = new SessionCloser();
+    /** A {@code /link host|guest} that came while the previous link was still closing; started on the tick after the close ends. */
+    private record PendingStart(Role role, Integer port) {}
+    private PendingStart pending;
 
     private LinkManager() {}
 
@@ -55,6 +59,12 @@ public final class LinkManager {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return "join a world first";
         if (session != null) return "already running (" + session.describe() + "); /link stop first";
+        if (closer.busy()) {
+            // The old link still holds its port and, with a token, would remove the new host's endpoint file at the end of its close.
+            pending = new PendingStart(role, port);
+            return "the previous link is still closing; the " + role.wire + " starts as soon as it has";
+        }
+        pending = null;
         // A broken file is not replaced by the defaults: they have token_auth off, so a typo anywhere in the file would turn off the
         // token the user asked for, and nothing else in it can be trusted either. The player is told here, in the chat.
         String configError = loadSettings();
@@ -76,7 +86,11 @@ public final class LinkManager {
     /** Stops the session without blocking the game thread: the bye and the drain happen on a helper thread. */
     String stop() {
         Session s = session;
-        if (s == null) return "not running";
+        if (s == null) {
+            if (pending == null) return "not running";
+            pending = null;
+            return "the pending start is cancelled";
+        }
         session = null;
         finish(s, false);
         return "stopping the link (bye, then half-close)";
@@ -88,23 +102,12 @@ public final class LinkManager {
         frames.close();
         if (!wait) frames.releaseIfNeeded(); // on the game thread (the render thread): the textures and buffers go now; otherwise on the next frame
         scanner.release(); // do not keep the ClientLevel, the shape cache or a half-done scan
-        Thread t = new Thread(() -> {
-            s.closeBlocking();
-            LOG.info("link closed ({} cameras, {} collision snapshots, {} poses sent)", s.camerasSent.get(), s.collisionsSent.get(), s.posesSent.get());
-        }, "minecraft-link-close");
-        t.setDaemon(true);
-        t.start();
-        if (wait) {
-            try {
-                t.join(2000);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
+        closer.close(s, wait);
     }
 
     /** Game exit: close and wait a moment so the peer gets its bye. */
     public void shutdown() {
+        pending = null;
         Session s = session;
         if (s == null) return;
         session = null;
@@ -131,6 +134,13 @@ public final class LinkManager {
     // ------------------------------------------------------------------ events (game thread)
 
     public void onClientTick(Minecraft mc) {
+        PendingStart p = pending;
+        if (p != null && !closer.busy()) {
+            pending = null;
+            String line = start(p.role(), p.port());
+            LOG.info("/link: {}", line);
+            if (mc.player != null) mc.player.sendSystemMessage(Component.literal("[link] " + line));
+        }
         Session s = session;
         if (s == null) return;
         if (mc.level == null || mc.player == null) {
