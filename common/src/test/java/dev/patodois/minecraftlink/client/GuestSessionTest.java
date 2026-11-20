@@ -98,6 +98,56 @@ class GuestSessionTest {
     }
 
     /**
+     * A focus change asked for in one session is not sent in the next (CONTRACT 8 {@code input}: the host has the focus when a session
+     * starts). {@code /link focus} checks that a peer is there and queues the request; if the peer is lost and another connects before
+     * the link thread sends it, it is dropped instead of reaching the new peer.
+     */
+    @Test
+    void aFocusRequestOfTheLastSessionIsNotSentInTheNext() throws Exception {
+        LinkConfig hc = new LinkConfig("Test Host");
+        hc.controlPort = 0;
+        Link host = Link.host(hc);
+        LinkSettings settings = new LinkSettings();
+        settings.port = host.controlPort();
+        Session s = Session.open(Role.GUEST, settings, "tester");
+        List<LinkEvent> seen = new ArrayList<>();
+        try {
+            long end = System.currentTimeMillis() + 5000;
+            while (System.currentTimeMillis() < end && !(s.isConnected() && host.isConnected())) {
+                seen.addAll(host.poll());
+                Thread.sleep(3);
+            }
+            assertTrue(s.isConnected());
+            long first = s.peerNumber;
+            host.disconnect("restart");
+            end = System.currentTimeMillis() + 5000;
+            while (System.currentTimeMillis() < end && !(s.isConnected() && host.isConnected() && s.peerNumber != first)) {
+                seen.addAll(host.poll());
+                Thread.sleep(3);
+            }
+            assertTrue(s.isConnected() && s.peerNumber != first, "the guest connected again");
+            seen.clear();
+            s.setFocus(Role.GUEST, first); // asked while the first session was up, sent only now
+            end = System.currentTimeMillis() + 600;
+            while (System.currentTimeMillis() < end) {
+                seen.addAll(host.poll());
+                Thread.sleep(3);
+            }
+            assertEquals(0, count(seen, LinkEvent.Focus.class), "the old request did not reach the new session: " + seen);
+            s.setFocus(Role.GUEST, s.peerNumber);
+            end = System.currentTimeMillis() + 2000;
+            while (System.currentTimeMillis() < end && count(seen, LinkEvent.Focus.class) == 0) {
+                seen.addAll(host.poll());
+                Thread.sleep(3);
+            }
+            assertEquals(1, count(seen, LinkEvent.Focus.class), "a request of this session is sent");
+        } finally {
+            s.closeBlocking();
+            host.close();
+        }
+    }
+
+    /**
      * Only when RUST_FAKE_HOST_PORT is set (a manual interop run): the same Session as a guest of the Rust reference host
      * ({@code fake_host --port N}). Passing means it connected and sent poses; the evidence is the host's own log
      * (poses accepted, {@code unknown_entity 0}).

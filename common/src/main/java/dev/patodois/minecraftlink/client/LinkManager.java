@@ -127,8 +127,9 @@ public final class LinkManager {
     String focus(Role to) {
         Session s = session;
         if (s == null) return "not running";
+        long peer = s.peerNumber; // read before the check: a request for this peer is never sent to the next one
         if (!s.isConnected()) return "no peer yet";
-        s.setFocus(to); // queued: the link thread sends it
+        s.setFocus(to, peer); // queued: the link thread sends it
         return s.role == Role.HOST ? "input focus given to the " + to.wire : "asked the host for the input focus";
     }
 

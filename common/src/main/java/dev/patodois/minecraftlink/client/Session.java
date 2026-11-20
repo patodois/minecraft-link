@@ -91,7 +91,9 @@ final class Session {
     private final AtomicReference<Wire.Camera> cameraOut = new AtomicReference<>();
     private final AtomicReference<CollisionOut> collisionOut = new AtomicReference<>();
     private final AtomicReference<Wire.Pose> poseOut = new AtomicReference<>();
-    private final AtomicReference<Role> focusOut = new AtomicReference<>();
+    /** A focus change and the peer it was meant for ({@link #peerNumber} when it was asked for). */
+    private record FocusRequest(Role to, long peer) {}
+    private final AtomicReference<FocusRequest> focusOut = new AtomicReference<>();
 
     // ---- link thread -> game thread
     final Map<Long, Remote> remotes = new ConcurrentHashMap<>();
@@ -263,11 +265,18 @@ final class Session {
 
     /**
      * Asks (guest) or gives (host) the input focus. Never touches {@link Link} (its monitor is held by the link thread's poll
-     * and by {@code close}): the request is queued and the link thread sends it on its next tick.
+     * and by {@code close}): the request is queued and the link thread sends it on its next tick, and only to the peer
+     * {@code forPeer} (the {@link #peerNumber} the caller saw when it checked there was a peer): if that peer was lost and another
+     * connected in between, the request is dropped, since a session starts with the focus at the host. The host's own
+     * {@link #focus} changes when the request is sent.
      */
+    void setFocus(Role to, long forPeer) {
+        focusOut.set(new FocusRequest(to, forPeer));
+    }
+
+    /** {@link #setFocus(Role, long)} for the current peer. */
     void setFocus(Role to) {
-        if (role == Role.HOST) focus = to;
-        focusOut.set(to);
+        setFocus(to, peerNumber);
     }
 
     // ------------------------------------------------------------------ link thread
@@ -280,8 +289,11 @@ final class Session {
                 spawnPending = false;
                 link.spawn(new Control.Spawn(settings.guestEntity, settings.guestProvider, settings.guestAsset, localName));
             }
-            Role wantFocus = focusOut.getAndSet(null);
-            if (wantFocus != null) link.setFocus(wantFocus);
+            FocusRequest want = focusOut.getAndSet(null);
+            if (want != null && want.peer() == peerNumber) {
+                link.setFocus(want.to());
+                if (role == Role.HOST) focus = want.to();
+            }
             Wire.Camera cam = cameraOut.getAndSet(null);
             if (cam != null && role == Role.HOST) {
                 lastCameraSeq = link.sendCamera(cam);
