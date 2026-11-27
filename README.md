@@ -1,4 +1,4 @@
-# minecraft-link
+<h1 align="center"><img src="docs/title.png" alt="minecraft-link" width="524"></h1>
 
 minecraft-link is a Minecraft: Java Edition client mod for players and mod developers to connect Minecraft as a host or guest to other games through the rewrite-bridge passthrough link protocol.
 
