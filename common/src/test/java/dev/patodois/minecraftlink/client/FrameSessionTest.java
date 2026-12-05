@@ -117,9 +117,7 @@ class FrameSessionTest {
             s.closeBlocking();
             if (w1 != null) w1.close();
             if (w2 != null) w2.close();
-            Files.deleteIfExists(f1);
-            Files.deleteIfExists(f2);
-            Files.deleteIfExists(dir);
+            clear(f1, f2, dir);
         }
     }
 
@@ -170,9 +168,21 @@ class FrameSessionTest {
             s.closeBlocking();
             if (w1 != null) w1.close();
             if (w2 != null) w2.close();
-            Files.deleteIfExists(f1);
-            Files.deleteIfExists(f2);
-            Files.deleteIfExists(dir);
+            clear(f1, f2, dir);
+        }
+    }
+
+    /**
+     * Removes the test's files. Windows refuses to delete a file while a mapping of it is alive, and Java
+     * releases a mapping only when it collects the buffer, so there a file may outlive the test.
+     */
+    private static void clear(Path... paths) throws java.io.IOException {
+        for (Path p : paths) {
+            try {
+                Files.deleteIfExists(p);
+            } catch (java.nio.file.FileSystemException e) {
+                if (!System.getProperty("os.name").startsWith("Windows")) throw e;
+            }
         }
     }
 }

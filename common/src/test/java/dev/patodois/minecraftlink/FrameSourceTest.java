@@ -323,6 +323,8 @@ class FrameSourceTest {
         s.release();
     }
 
+    // Windows refuses to shorten a file that is mapped, so this case cannot arise there
+    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
     @Test
     void aPixelFileThatIsGoneDropsTheImageAndIsNotOpenedAgain() throws Exception {
         FrameSource s = new FrameSource();
@@ -557,7 +559,8 @@ class FrameSourceTest {
         assertTrue(s.note().contains("cannot use the pixel file"), s.note());
         s.channel("relative/path.frames");
         s.step(PRESENT, NO_CAMERAS);
-        assertTrue(s.note().contains("not absolute"), s.note());
+        // the link library words this refusal for the platform: on Windows it asks for a drive-letter path
+        assertTrue(s.note().contains("not absolute") || s.note().contains("not a drive-letter path"), s.note());
         s.channel(dir.toString() + "/with\0nul.frames");
         s.step(PRESENT, NO_CAMERAS);
         assertTrue(s.note().contains("cannot use the pixel file"), "a path that can never open ends the channel: " + s.note());
