@@ -2,10 +2,10 @@ package dev.patodois.minecraftlink.client;
 
 /**
  * Closes sessions on a helper thread (despawn, bye, half-close, drain: a fraction of a second) and remembers the last one, so that
- * a new link is not started while an old one is still closing. Starting beside it fails twice over: the old host still holds its
- * control port until the drain ends, and link-java 0.3.0 removes the endpoint file at the end of the close whoever wrote it last,
- * so a new token host's file would disappear and its token guests would wait for ever. (Removing the file only while it still
- * holds this host's port and token is link-java's part; its 0.3.0 does not do it yet.)
+ * a new link is not started while an old one is still closing. Starting beside it fails: the old host still holds its control port
+ * until the drain ends. (A link-java from before contract revision 8 also removed the endpoint file at the end of the close whoever
+ * wrote it last, so a new token host's file disappeared; the pinned one removes it only while it still holds this host's port and
+ * token.)
  *
  * <p>The game thread calls {@link #close} and {@link #busy}.
  */

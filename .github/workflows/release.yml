@@ -29,12 +29,16 @@ jobs:
         with:
           path: minecraft-link
       # The protocol library is a Gradle composite build expected next to this repository (../link-java). A release
-      # builds against the tag of the link-java version this mod asks for, so the jar can be built again later.
+      # builds against the link-java commit this mod is pinned to (link_java_commit in gradle.properties) or, without a pin,
+      # the tag of the link-java version it asks for, so the jar can be built again later.
       - name: Pick the link-java revision
         id: lj
         run: |
+          c="$(grep '^link_java_commit=' minecraft-link/gradle.properties | cut -d= -f2 | tr -d '[:space:]')"
           v="$(grep '^link_java_version=' minecraft-link/gradle.properties | cut -d= -f2)"
-          if git ls-remote --exit-code --tags https://github.com/patodois/link-java "refs/tags/v$v" >/dev/null; then
+          if [ -n "$c" ]; then
+            echo "ref=$c" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags https://github.com/patodois/link-java "refs/tags/v$v" >/dev/null; then
             echo "ref=v$v" >> "$GITHUB_OUTPUT"
           elif [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "::error::link-java has no tag v$v yet: push that tag first, then run this release again"

@@ -6,12 +6,12 @@ minecraft-link is a Minecraft: Java Edition client mod for players and mod devel
 
 A client-side mod for Minecraft: Java Edition on **Fabric** (and **Quilt**, with the same jar), **NeoForge** and **Forge** that speaks the
 **rewrite-bridge passthrough link protocol v1** (`docs/CONTRACT.md` in the `rewrite-bridge`
-repository, revision 7), so a running Minecraft can be a **host** or a **guest** next to any other
+repository, revision 9), so a running Minecraft can be a **host** or a **guest** next to any other
 game or rewrite that speaks it: the Rust tools, the Hytale plugin, anything else.
 
 **Adding this to a game.** Read the [guide to adding a game](https://github.com/patodois/rewrite-bridge/blob/main/docs/INTEGRATING.md) first. This mod is its worked example of a Java host and guest: it bundles link-java and, per this README, is built and tested on Fabric (and Quilt), NeoForge and Forge.
 
-**Status.** Version **0.3.0** is the work in progress, not released: contract revision 7 and link-java 0.3.0 (the guest's frames are presented with the ordered read, `PixelFile.Reader.readLatest`, and everything of a pixel channel is dropped when the channel changes or the session ends, see "Guest frames"). The latest release is version **0.2.0** (link-java 0.2.0, contract revision 6), released as [mc-26.3-v0.2.0](https://github.com/patodois/minecraft-link/releases/tag/mc-26.3-v0.2.0): the optional link token, **off by default**, see "Link token" below. The
+**Status.** Version **0.3.0** is the work in progress, not released: contract revision 9 and link-java 0.3.0 at commit `611b62b` (no link-java tag carries revisions 8 and 9 yet; the guest's frames are presented with the ordered read, `PixelFile.Reader.readLatest`, and everything of a pixel channel is dropped when the channel changes or the session ends, see "Guest frames"). Revisions 8 and 9 change nothing on the wire; what they give this mod is link-java's: before a session a host holds up to four connections that have not sent their first line, so a local process that stays silent cannot keep the real guest out; during a session the UDP socket is connected to the peer; refusal texts quote nothing from the refused line; pose times of one entity never go back; the endpoint file is removed at close only while it still holds this host's port and token; and the collision snapshot goes out at a burst sized to the receive buffer the system grants (32 chunks a poll, 8 on a stock Linux, where a large snapshot never completed before). The latest release is version **0.2.0** (link-java 0.2.0, contract revision 6), released as [mc-26.3-v0.2.0](https://github.com/patodois/minecraft-link/releases/tag/mc-26.3-v0.2.0): the optional link token, **off by default**, see "Link token" below. The
 release before it is [mc-26.3-v0.1.2](https://github.com/patodois/minecraft-link/releases/tag/mc-26.3-v0.1.2) (link-java 0.1.3, revision 5, live interop matrix 50/50 pairs on 2026-10-26). What 0.1.2 changed: guest frames are read with link-java's size-aware call, so a
 frame whose `Frame` datagram disagrees with its slot header is skipped (contract 9.6); and a collision snapshot over the revision 5 limit of 925,696
 triangles is cut to the nearest ones and reported, never dropped silently (see "Host: how it works").
@@ -346,7 +346,8 @@ is shown, not roll. While a guest's frames are on screen the placeholder is hidd
 - Closing (`/link stop`, leaving the world, quitting) runs on a helper thread: despawn, `bye`, half-close, drain 200 ms, close.
   Only at game exit does the mod wait (at most 2 s, in the loader's game-stopping event) so the bye gets out.
   A `/link host` or `/link guest` that comes while the previous link is still closing waits for that close and starts on the next tick after
-  it (the old host holds its port until the drain ends, and link-java 0.3.0 removes the endpoint file at the end of its close).
+  it (the old host holds its port until the drain ends; link-java before revision 8 also removed the endpoint file at the end of its close
+  whoever wrote it last).
 - Only `127.0.0.1` is used, and the peer's datagrams are accepted from its announced address and session only.
 - The `[link]` lines in the chat and the log are mostly caused by the peer, or by any local program that opens the port (a broken
   handshake needs no token), so they are limited: per kind of line a burst of 3, then one every 5 s, at most 64 waiting and 4 written
@@ -401,13 +402,15 @@ The mixin config says `compatibilityLevel` JAVA_21, not JAVA_25: Forge's Mixin 0
 
 ## Build and test
 
-You need git, a JDK ("Which JDK" below), and `link-java` next to this repository (the build includes it as a Gradle composite build; it is
-not downloaded from anywhere else):
+You need git, a JDK ("Which JDK" below), and `link-java` next to this repository at the commit in `link_java_commit` (`gradle.properties`;
+the build includes it as a Gradle composite build, it is not downloaded from anywhere else, and the build stops when the checkout is at
+another commit or has changes in its sources):
 
 ```sh
-git clone --branch v0.3.0 https://github.com/patodois/link-java       # the protocol library, a sibling directory of minecraft-link
+git clone https://github.com/patodois/link-java       # the protocol library, a sibling directory of minecraft-link
 git clone https://github.com/patodois/minecraft-link
 cd minecraft-link
+git -C ../link-java checkout "$(grep '^link_java_commit=' gradle.properties | cut -d= -f2)"
 export JAVA_HOME=/opt/homebrew/opt/openjdk@25         # or any JDK 25; see "Which JDK"
 ./gradlew build --no-daemon                           # all loaders: <loader>/build/libs/minecraft-link-<loader>-26.3-0.3.0.jar, and the tests
 ./gradlew :common:test --no-daemon                    # the unit tests only (133, plus 2 that need the Rust reference peers)
@@ -415,7 +418,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@25         # or any JDK 25; see "Whic
 ```
 
 `-PlinkJavaDir=<path>` points the build at another `link-java` checkout than `../link-java` (for example a clean one while yours has
-uncommitted work); `gradle.properties` keeps the Gradle JVM at 1 GB and the daemon off. The loaders download the game and their libraries
+uncommitted work), and `-PlinkJavaAnyCommit=true` builds with a checkout at another commit than the pinned one; `gradle.properties` keeps the Gradle JVM at 1 GB and the daemon off. The loaders download the game and their libraries
 into `~/.gradle` (a few GB for all three); nothing of that is committed. ModDevGradle runs some tools on Java 21; the foojay
 toolchain resolver in `settings.gradle` fetches one when the machine has none. Before every `runClient` the build writes master volume 0 into
 the run directory's `options.txt` (test clients are silent) and switches the first-start accessibility screen off.

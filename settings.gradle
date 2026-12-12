@@ -31,4 +31,30 @@ include('forge')
 // The protocol library (https://github.com/patodois/link-java) lives in its own repository next to this one; Gradle builds it from source
 // and each loader jar bundles it (Fabric jar-in-jar, NeoForge/Forge jarJar, see the loader build files).
 // -PlinkJavaDir=<path> points at another checkout (for example a clean one while ../link-java has uncommitted work).
-includeBuild(settings.providers.gradleProperty('linkJavaDir').getOrElse('../link-java'))
+def linkJavaDir = file(settings.providers.gradleProperty('linkJavaDir').getOrElse('../link-java'))
+// link_java_commit (gradle.properties) pins that checkout: the build stops when it is a git checkout at another commit or with changes
+// in its sources. -PlinkJavaAnyCommit=true builds anyway, for trying another link-java.
+def linkJavaCommit = settings.providers.gradleProperty('link_java_commit').getOrElse('').trim()
+if (!linkJavaCommit.isEmpty() && settings.providers.gradleProperty('linkJavaAnyCommit').getOrElse('false') != 'true') {
+	def git = { List<String> args ->
+		try {
+			def run = settings.providers.exec {
+				commandLine(['git', '-C', linkJavaDir.path] + args)
+				ignoreExitValue = true
+			}
+			run.result.get().exitValue == 0 ? run.standardOutput.asText.get().trim() : null
+		} catch (Exception ignored) {
+			null // no git: nothing to compare
+		}
+	}
+	def head = new File(linkJavaDir, '.git').exists() ? git(['rev-parse', 'HEAD']) : null
+	if (head != null) {
+		def changed = git(['status', '--porcelain', '--', 'src', 'build.gradle', 'settings.gradle'])
+		if (head != linkJavaCommit || changed) {
+			throw new GradleException("link-java at ${linkJavaDir} is at ${head}${changed ? ' with local changes' : ''}, but this mod is pinned to " +
+					"${linkJavaCommit} (link_java_commit in gradle.properties). Run: git -C \"${linkJavaDir}\" checkout ${linkJavaCommit}   " +
+					"or pass -PlinkJavaAnyCommit=true to build anyway.")
+		}
+	}
+}
+includeBuild(linkJavaDir)

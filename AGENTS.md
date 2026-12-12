@@ -1,14 +1,16 @@
 # Agent guide
 
 minecraft-link connects Minecraft: Java Edition to other running games for mod users and passthrough integration developers.
-This branch targets Minecraft 26.3 and implements host/guest roles through link-java and rewrite-bridge's contract revision 7.
+This branch targets Minecraft 26.3 and implements host/guest roles through link-java and rewrite-bridge's contract revision 9.
 
 ## Toolchain, build and CI
 
 - Run Gradle with JDK 25 on this branch; CI uses Temurin 25 on Linux and macOS.
 - The resolver downloads Java 21 for tools that need it; use the checked-in Gradle wrapper.
-- Keep a link-java checkout next to this repository (`../link-java`), as CI does (at the tag of `link_java_version`).
-- `-PlinkJavaDir=<path>` selects another checkout; the README specifies link-java v0.3.0.
+- Keep a link-java checkout next to this repository (`../link-java`), as CI does, at the commit in `link_java_commit`
+  (`gradle.properties`; revision 9 is in no link-java tag yet). The build stops when the checkout is at another commit or has
+  changes in its sources; `-PlinkJavaAnyCommit=true` builds anyway. With an empty `link_java_commit`, CI uses the tag of `link_java_version`.
+- `-PlinkJavaDir=<path>` selects another checkout.
 - Exact CI build/test command from `.github/workflows/build.yml`:
 
 ```sh

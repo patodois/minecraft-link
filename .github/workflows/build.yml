@@ -17,13 +17,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: minecraft-link
-      # The link-java version this mod asks for (gradle.properties), as the README's build steps and release.yml use it; only while
-      # that version has no tag yet does CI build against link-java's default branch, and it says so.
+      # The link-java commit this mod is pinned to (link_java_commit in gradle.properties), as the README's build steps and release.yml
+      # use it; without a pin, the tag of the link-java version it asks for, and only while that version has no tag yet does CI build
+      # against link-java's default branch, and it says so.
       - name: Pick the link-java revision
         id: lj
         run: |
+          c="$(grep '^link_java_commit=' minecraft-link/gradle.properties | cut -d= -f2 | tr -d '[:space:]')"
           v="$(grep '^link_java_version=' minecraft-link/gradle.properties | cut -d= -f2)"
-          if git ls-remote --exit-code --tags https://github.com/patodois/link-java "refs/tags/v$v" >/dev/null; then
+          if [ -n "$c" ]; then
+            echo "ref=$c" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags https://github.com/patodois/link-java "refs/tags/v$v" >/dev/null; then
             echo "ref=v$v" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::link-java has no tag v$v yet, so this build uses its default branch"
